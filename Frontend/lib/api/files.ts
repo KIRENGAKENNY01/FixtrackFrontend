@@ -1,8 +1,6 @@
 'use client';
 
-import { getAuthToken } from './client';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3000';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
 /**
  * Fetches an authorised image with the access token and returns an object URL.
@@ -10,12 +8,11 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3
  * them. The caller revokes the URL when it is no longer needed.
  */
 export async function fetchImageObjectUrl(path: string): Promise<string | null> {
-  const token = getAuthToken();
 
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
-      credentials: 'omit',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      headers: { 'X-FixTrack-Auth': 'cookie' },
     });
 
     if (!response.ok) return null;

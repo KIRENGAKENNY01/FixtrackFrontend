@@ -30,6 +30,8 @@ export default function SignupPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [code, setCode] = useState('');
 
   useEffect(() => {
     authApi
@@ -78,6 +80,31 @@ export default function SignupPage() {
     }
   };
 
+  const verify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await authApi.verifyEmail(email.trim().toLowerCase(), code.trim());
+      setVerified(true);
+    } catch (apiError) {
+      const message = (apiError as { message?: string | string[] })?.message;
+      setError(Array.isArray(message) ? message.join(', ') : message ?? 'Could not verify this code.');
+    } finally { setBusy(false); }
+  };
+
+  const resend = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      await authApi.resendVerification(email.trim().toLowerCase());
+      setError('A new verification code has been sent if the account is awaiting verification.');
+    } catch (apiError) {
+      const message = (apiError as { message?: string | string[] })?.message;
+      setError(Array.isArray(message) ? message.join(', ') : message ?? 'Could not resend the code.');
+    } finally { setBusy(false); }
+  };
+
   return (
     <div className="flex min-h-screen w-full flex-col bg-background lg:flex-row">
       <section className="relative flex flex-1 flex-col justify-between overflow-hidden border-b border-border bg-surface p-8 lg:border-b-0 lg:border-r lg:p-12">
@@ -112,25 +139,35 @@ export default function SignupPage() {
           <div className="mb-8 flex items-center justify-between">
             <div>
               <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                {done ? 'Account created' : 'Create account'}
+                {verified ? 'Email verified' : done ? 'Verify your email' : 'Create account'}
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                {done ? 'Sign in with your new account.' : 'Requester sign-up'}
+                {verified ? 'Your requester account is ready.' : done ? `Enter the code sent to ${email}.` : 'Requester sign-up'}
               </p>
             </div>
             <ThemeToggle />
           </div>
 
-          {done ? (
+          {verified ? (
             <div className="space-y-4">
               <p className="rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-xs text-success">
-                Your account was created. You can sign in now.
+                Your email is verified. You can sign in now.
               </p>
               <Button size="lg" className="w-full" onClick={() => router.push('/login')}>
                 Go to sign in
                 <ArrowRightIcon className="h-4 w-4" />
               </Button>
             </div>
+          ) : done ? (
+            <form onSubmit={verify} className="space-y-4">
+              <div>
+                <Label htmlFor="verification-code">6-digit verification code</Label>
+                <Input id="verification-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="123456" />
+              </div>
+              {error ? <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger">{error}</p> : null}
+              <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== 6}>{busy ? 'Verifying…' : 'Verify email'}</Button>
+              <button type="button" onClick={resend} disabled={busy} className="w-full text-sm font-medium text-primary-700 hover:underline dark:text-primary-400">Resend code</button>
+            </form>
           ) : (
             <form onSubmit={submit} className="space-y-4" noValidate>
               <div className="grid grid-cols-2 gap-3">

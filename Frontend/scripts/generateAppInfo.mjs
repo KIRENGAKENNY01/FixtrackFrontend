@@ -16,4 +16,3 @@ export const name = '${pkg.name}';
 `;
 
 fs.writeFileSync(outputPath, content);
-console.log('Generated app-info.js successfully.');

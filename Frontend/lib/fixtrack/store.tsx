@@ -47,6 +47,7 @@ interface NewRequestInput {
 
 interface FixtrackContextValue {
   session: Session;
+  setSessionUser: (user: Session['user']) => void;
   requests: MaintenanceRequest[];
   workOrders: WorkOrder[];
   comments: RequestComment[];
@@ -90,41 +91,10 @@ export function FixtrackProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState(seedActivity);
   const [preferences, setPreferences] = useState(seedPreferences);
 
-  // Initialize session from localStorage on client, fallback to default session
-  const [session, setSession] = useState<Session>(() => {
-    if (typeof window !== 'undefined') {
-      // A real login stores the API user; fall back to the seeded persona when
-      // the app is opened without a session (demo/offline).
-      const stored = localStorage.getItem('fixtrack_user');
-      if (stored) {
-        try {
-          const user = JSON.parse(stored) as Session['user'];
-          if (user?.id && user?.role) {
-            return { user, buildingIds: user.buildingId ? [user.buildingId] : [] };
-          }
-        } catch {
-          // ignore malformed storage
-        }
-      }
-      const email = localStorage.getItem('fixtrack_user_email');
-      const role = localStorage.getItem('fixtrack_user_role');
-      if (email && role) {
-        const user = users.find((u) => u.email === email);
-        if (user) {
-          return { user, buildingIds: user.buildingId ? [user.buildingId] : [] };
-        }
-      }
-    }
-    return defaultSession;
-  });
-
-  // Persist session changes to localStorage
-  useEffect(() => {
-    if (session.user) {
-      localStorage.setItem('fixtrack_user_email', session.user.email);
-      localStorage.setItem('fixtrack_user_role', session.user.role);
-    }
-  }, [session]);
+  const [session, setSession] = useState<Session>(defaultSession);
+  const setSessionUser = useCallback((user: Session['user']) => {
+    setSession({ user, buildingIds: user.buildingId ? [user.buildingId] : [] });
+  }, []);
 
   const actor = session.user;
   const actorName = fullName(actor);
@@ -427,6 +397,7 @@ export function FixtrackProvider({ children }: { children: ReactNode }) {
   const value = useMemo<FixtrackContextValue>(
     () => ({
       session,
+      setSessionUser,
       requests,
       workOrders,
       comments,
@@ -448,6 +419,7 @@ export function FixtrackProvider({ children }: { children: ReactNode }) {
     }),
     [
       activity,
+      setSessionUser,
       addComment,
       assignRequestTechnician,
       assignWorkOrder,

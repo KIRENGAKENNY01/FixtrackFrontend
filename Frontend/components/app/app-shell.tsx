@@ -21,7 +21,7 @@ import { ThemeToggle } from './theme-toggle';
 import { Logo } from './logo';
 import { useFixtrack } from '@/lib/fixtrack/store';
 import { fullName, roleLabels } from '@/lib/fixtrack/format';
-import { dashboardPath, fetchCurrentUser, getStoredUser, logout, roleSegment } from '@/lib/api/auth';
+import { dashboardPath, fetchCurrentUser, logout, roleSegment, setCurrentUser } from '@/lib/api/auth';
 import { UserAvatar } from './user-avatar';
 import { buildingsApi, notificationsApi } from '@/lib/api/services';
 import { cn } from '@/lib/utils';
@@ -119,7 +119,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const { session } = useFixtrack();
+  const { session, setSessionUser } = useFixtrack();
   const user = session.user;
   const [buildings, setBuildings] = useState<BuildingOption[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -129,23 +129,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   // user who opens another role's section goes to their own dashboard. The API
   // still enforces every rule; this only stops the wrong shell from rendering.
   useEffect(() => {
-    const stored = getStoredUser();
-    if (!stored) {
-      router.replace('/login');
-      return;
-    }
-    const section = pathname.split('/')[1];
-    if (roleSegment(stored.role) !== section) {
-      router.replace(dashboardPath(stored.role));
-      return;
-    }
-    setAuthorised(true);
-  }, [pathname, router]);
+    let cancelled = false;
+    setAuthorised(false);
+    fetchCurrentUser().then((user) => {
+      if (!user) return;
+      setCurrentUser(user);
+      setSessionUser(user);
+      if (cancelled) return;
+      const section = pathname.split('/')[1];
+      if (roleSegment(user.role) !== section) router.replace(dashboardPath(user.role));
+      else setAuthorised(true);
+    }).catch(() => { if (!cancelled) router.replace('/login'); });
+    return () => { cancelled = true; };
+  }, [pathname, router, setSessionUser]);
 
   // The sidebar scope and the unread badge come from the API, never from
   // placeholder data. Both are cheap reads and refresh on navigation.
   useEffect(() => {
     let cancelled = false;
+    if (!authorised) return;
     // This endpoint is scoped on the server: a manager sees only the buildings
     // they manage, so the sidebar never lists buildings outside that scope.
     buildingsApi
@@ -156,7 +158,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         setBuildings(list.map((building) => ({ id: building.id, name: building.name, code: building.code ?? '' })));
       })
       .catch(() => undefined);
-    fetchCurrentUser().catch(() => undefined);
     notificationsApi
       .getAll({ limit: 1, isRead: false })
       .then((response) => {
@@ -166,7 +167,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [pathname, user.id]);
+  }, [authorised, pathname, user.id]);
 
   const scopeLabel = (() => {
     if (user.role === 'ADMIN') return 'All buildings';

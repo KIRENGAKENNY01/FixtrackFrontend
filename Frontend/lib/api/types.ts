@@ -58,10 +58,10 @@ export interface PublicUser {
 }
 
 export interface AuthResult {
-  accessToken: string;
-  refreshToken: string;
-  tokenType: string;
-  accessTokenExpiresIn: number;
+  accessToken?: string;
+  refreshToken?: string;
+  tokenType?: string;
+  accessTokenExpiresIn?: number;
   user: PublicUser;
 }
 

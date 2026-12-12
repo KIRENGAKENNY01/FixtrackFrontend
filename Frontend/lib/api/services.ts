@@ -33,7 +33,9 @@ export const authApi = {
     password: string;
     phoneNumber?: string;
     buildingName?: string | null;
-  }) => api.post<PublicUser>('/auth/register', body),
+  }) => api.post<{ message: string }>('/auth/register', body),
+  verifyEmail: (email: string, code: string) => api.post<{ message: string }>('/auth/verify-email', { email, code }),
+  resendVerification: (email: string) => api.post<{ message: string }>('/auth/resend-verification', { email }),
   logout: (refreshToken?: string) => api.post<{ message: string }>('/auth/logout', refreshToken ? { refreshToken } : {}),
   getBuildings: () => api.get<Array<{ id: string; name: string; code: string }>>('/auth/buildings'),
   getMe: () => api.get<PublicUser>('/auth/me'),

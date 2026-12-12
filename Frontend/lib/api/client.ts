@@ -1,7 +1,5 @@
-// API client using native fetch (axios is blocked by NVM security).
-// One place for the base URL, the bearer token and error handling.
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3000';
+// Browser sessions use HttpOnly cookies over the same-origin Next API proxy.
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
 export interface ApiResponse<T> {
   data: T;
@@ -15,20 +13,12 @@ export interface ApiError {
   data?: any;
 }
 
-const TOKEN_KEY = 'fixtrack_token';
-const USER_KEY = 'fixtrack_user';
-const ROLE_KEY = 'fixtrack_user_role';
-const EMAIL_KEY = 'fixtrack_user_email';
 
 /** Requests that must not trigger the "session expired" redirect. */
 const AUTH_URLS = ['/auth/login', '/auth/refresh', '/auth/register'];
 
 function clearSession() {
-  if (typeof window === 'undefined') return;
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
-  localStorage.removeItem(ROLE_KEY);
-  localStorage.removeItem(EMAIL_KEY);
+  // HttpOnly auth cookies are cleared by the API logout endpoint.
 }
 
 let sessionExpiredRedirecting = false;
@@ -46,21 +36,6 @@ function handleExpiredSession(url: string) {
   }
 }
 
-export function getAuthToken() {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setAuthToken(token: string) {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(TOKEN_KEY, token);
-  }
-}
-
-export function clearAuthToken() {
-  clearSession();
-}
-
 function buildQueryString(params?: Record<string, unknown>) {
   if (!params) return '';
   const search = new URLSearchParams();
@@ -72,33 +47,20 @@ function buildQueryString(params?: Record<string, unknown>) {
   return query ? `?${query}` : '';
 }
 
-const REFRESH_KEY = 'fixtrack_refresh_token';
-
 function isAuthUrl(url: string) {
   return AUTH_URLS.some((authUrl) => url.startsWith(authUrl));
 }
 
-/**
- * Spends the stored refresh token for a new pair. Returns false when there is
- * no refresh token or the API refuses it, so the caller falls back to sign-in.
- */
 async function refreshAccessToken(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  const refreshToken = localStorage.getItem(REFRESH_KEY);
-  if (!refreshToken) return false;
   try {
     const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
       method: 'POST',
-      credentials: 'omit',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-FixTrack-Auth': 'cookie' },
+      body: JSON.stringify({}),
     });
     if (!response.ok) return false;
-    const data = await response.json();
-    if (!data?.accessToken) return false;
-    localStorage.setItem(TOKEN_KEY, data.accessToken);
-    if (data.refreshToken) localStorage.setItem(REFRESH_KEY, data.refreshToken);
-    if (data.user) localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     return true;
   } catch {
     return false;
@@ -112,19 +74,16 @@ async function request<T>(
   headers?: Record<string, string>,
   retried = false,
 ): Promise<ApiResponse<T>> {
-  const token = getAuthToken();
   // A multipart upload sets its own boundary, so the JSON content type must
   // not be sent with it.
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
 
   const config: RequestInit = {
     method,
-    // Authentication is sent explicitly as a bearer token. Do not attach
-    // ambient cookies to cross-origin API requests.
-    credentials: 'omit',
+    credentials: 'include',
     headers: {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      'X-FixTrack-Auth': 'cookie',
       ...headers,
     },
   };

@@ -58,6 +58,10 @@ module.exports = () => {
   const plugins = [withBundleAnalyzer];
   return plugins.reduce((acc, next) => next(acc), {
     reactStrictMode: true,
+    async rewrites() {
+      const backend = (process.env.API_PROXY_TARGET || 'http://localhost:3000').replace(/\/$/, '');
+      return [{ source: '/api/:path*', destination: `${backend}/:path*` }];
+    },
     pageExtensions: ['ts', 'tsx', 'js', 'jsx', 'md', 'mdx'],
     eslint: {
       dirs: ['app', 'components', 'layouts', 'scripts'],
