@@ -59,8 +59,13 @@ module.exports = () => {
   return plugins.reduce((acc, next) => next(acc), {
     reactStrictMode: true,
     async rewrites() {
-      const backend = (process.env.API_PROXY_TARGET || 'http://localhost:3000').replace(/\/$/, '');
-      return [{ source: '/api/:path*', destination: `${backend}/:path*` }];
+      const defaultBackend =
+        process.env.NODE_ENV === 'production'
+          ? 'https://fixtrack-backend-cqq4.onrender.com'
+          : 'http://localhost:3000';
+      const backend = (process.env.API_PROXY_TARGET || defaultBackend).replace(/\/$/, '');
+      // Avoid Vercel's reserved /api/auth/* deployment-protection endpoints.
+      return [{ source: '/fixtrack-api/:path*', destination: `${backend}/:path*` }];
     },
     pageExtensions: ['ts', 'tsx', 'js', 'jsx', 'md', 'mdx'],
     eslint: {

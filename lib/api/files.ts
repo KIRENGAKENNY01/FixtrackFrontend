@@ -1,6 +1,6 @@
 'use client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
+const API_BASE_URL = '/fixtrack-api';
 
 /**
  * Fetches an authorised image with the access token and returns an object URL.

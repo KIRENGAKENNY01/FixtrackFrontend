@@ -1,5 +1,5 @@
 // Browser sessions use HttpOnly cookies over the same-origin Next API proxy.
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
+const API_BASE_URL = '/fixtrack-api';
 
 export interface ApiResponse<T> {
   data: T;
