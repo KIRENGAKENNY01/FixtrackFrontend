@@ -9,17 +9,26 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
  */
 export async function fetchImageObjectUrl(path: string): Promise<string | null> {
 
+  const targetUrl = `${API_BASE_URL}${path}`;
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(targetUrl, {
       credentials: 'include',
       headers: { 'X-FixTrack-Auth': 'cookie' },
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      console.error(`[API] Could not load image. GET ${targetUrl} returned HTTP ${response.status}.`);
+      return null;
+    }
 
     const blob = await response.blob();
     return URL.createObjectURL(blob);
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[API] Image request failed with a network error. GET ${targetUrl}. ${message}. Check that the API is running, or that CORS allows ${typeof window !== 'undefined' ? window.location.origin : 'this origin'}.`,
+      error,
+    );
     return null;
   }
 }

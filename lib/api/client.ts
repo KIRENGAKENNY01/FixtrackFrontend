@@ -23,11 +23,34 @@ function clearSession() {
 
 let sessionExpiredRedirecting = false;
 
+function errorMessageOf(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+/**
+ * Builds a hint for a failed fetch. The browser reports CORS blocks and
+ * unreachable servers as the same TypeError, so log the origins as well.
+ */
+function networkErrorHint(targetUrl: string): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const target = new URL(targetUrl, window.location.origin);
+    if (target.origin !== window.location.origin) {
+      return ` Cross-origin request from ${window.location.origin} to ${target.origin}. Check that the API CORS allowed origins include ${window.location.origin}.`;
+    }
+    return ` Same-origin request to ${target.origin}. Check that the API proxy or server is running.`;
+  } catch {
+    return '';
+  }
+}
+
 function handleExpiredSession(url: string) {
   if (typeof window === 'undefined') return;
   if (isAuthUrl(url)) return;
   if (sessionExpiredRedirecting) return;
   sessionExpiredRedirecting = true;
+  console.error(`[API] Session expired while calling ${url}. Redirecting to /login.`);
   clearSession();
   if (window.location.pathname !== '/login') {
     window.location.assign('/login');
@@ -53,16 +76,24 @@ function isAuthUrl(url: string) {
 
 async function refreshAccessToken(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  const refreshUrl = `${API_BASE_URL}/auth/refresh`;
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const response = await fetch(refreshUrl, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'X-FixTrack-Auth': 'cookie' },
       body: JSON.stringify({}),
     });
-    if (!response.ok) return false;
+    if (!response.ok) {
+      console.error(`[API] Token refresh failed. POST ${refreshUrl} returned HTTP ${response.status}.`);
+      return false;
+    }
     return true;
-  } catch {
+  } catch (error) {
+    console.error(
+      `[API] Token refresh request failed. POST ${refreshUrl}. ${errorMessageOf(error)}.${networkErrorHint(refreshUrl)}`,
+      error,
+    );
     return false;
   }
 }
@@ -92,10 +123,15 @@ async function request<T>(
     config.body = isFormData ? body : JSON.stringify(body);
   }
 
+  const targetUrl = `${API_BASE_URL}${url}`;
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${url}`, config);
-  } catch {
+    response = await fetch(targetUrl, config);
+  } catch (error) {
+    console.error(
+      `[API] Request failed with a network error. ${method} ${targetUrl}. ${errorMessageOf(error)}.${networkErrorHint(targetUrl)}`,
+      error,
+    );
     throw {
       message: 'The server could not be reached. Check that the API is running.',
       status: 0,
@@ -114,11 +150,20 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
+    const errorData = await response.json().catch((parseError) => {
+      console.error(
+        `[API] Could not parse the error response. ${method} ${targetUrl} (HTTP ${response.status}). ${errorMessageOf(parseError)}`,
+      );
+      return {};
+    });
     const rawMessage = errorData?.message;
     const message = Array.isArray(rawMessage)
       ? rawMessage.join(', ')
       : rawMessage || `HTTP ${response.status}`;
+    console.error(
+      `[API] Request failed. ${method} ${targetUrl} returned HTTP ${response.status}: ${message}`,
+      errorData,
+    );
     throw {
       message,
       status: response.status,
@@ -130,7 +175,12 @@ async function request<T>(
     return { data: {} as T, status: response.status, statusText: response.statusText };
   }
 
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch((parseError) => {
+    console.error(
+      `[API] Could not parse the response. ${method} ${targetUrl} (HTTP ${response.status}). ${errorMessageOf(parseError)}`,
+    );
+    return {};
+  });
   return {
     data: data as T,
     status: response.status,

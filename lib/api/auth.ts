@@ -15,7 +15,11 @@ export async function refreshSession(): Promise<PublicUser | null> {
     const response = await api.post<{ user: PublicUser }>('/auth/refresh', {});
     currentUser = response.data.user;
     return currentUser;
-  } catch {
+  } catch (error) {
+    console.error(
+      `[Auth] Could not restore the session. ${error instanceof Error ? error.message : String(error)}`,
+      error,
+    );
     logout();
     return null;
   }
@@ -26,7 +30,12 @@ export async function refreshSession(): Promise<PublicUser | null> {
  * The API call is best effort: a network failure must not stop the sign-out.
  */
 export function logout() {
-  void api.post('/auth/logout', {}).catch(() => undefined);
+  void api.post('/auth/logout', {}).catch((error) => {
+    console.error(
+      `[Auth] Could not revoke the session on the server. ${error instanceof Error ? error.message : String(error)}`,
+      error,
+    );
+  });
   currentUser = null;
 }
 

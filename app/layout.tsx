@@ -8,6 +8,7 @@ import { colors } from '@/data/config/colors.js';
 import '@/css/globals.css';
 import { SearchProvider } from '@/components/shared/SearchProvider';
 import { AnalyticsWrapper } from '@/components/shared/Analytics';
+import { ClientErrorLogger } from '@/components/app/client-error-logger';
 
 const displayFont = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -129,6 +130,7 @@ export default function RootLayout({
 
       <body className="flex min-h-screen flex-col bg-background font-sans text-foreground antialiased">
         <ThemeProviders>
+          <ClientErrorLogger />
           <AnalyticsWrapper />
 
           <div className="flex w-full flex-1 flex-col justify-between">
