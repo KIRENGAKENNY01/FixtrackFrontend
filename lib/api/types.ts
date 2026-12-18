@@ -110,6 +110,7 @@ export interface MaintenanceRequest {
   assignedTechnician: UserSummary | null;
   building: BuildingSummary;
   images: MaintenanceImage[];
+  workOrders?: Array<{ id: string; title: string; status: WorkOrderStatus }>;
   submissions: WorkOrderSubmission[];
   createdAt: string;
   updatedAt: string;

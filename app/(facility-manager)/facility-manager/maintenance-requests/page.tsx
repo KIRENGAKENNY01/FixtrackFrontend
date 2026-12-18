@@ -6,11 +6,14 @@ import { ClipboardListIcon, CheckCircle2Icon, Clock3Icon, XCircleIcon } from 'lu
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { DataTable, type Column } from '@/components/app/data-table';
-import { PriorityBadge, RequestStatusBadge } from '@/components/app/badges';
+import { PriorityBadge, RequestStatusBadge, ViewMoreButton, WorkOrderStatusBadge } from '@/components/app/badges';
+import { Modal } from '@/components/app/modal';
+import { WorkOrderDetails } from '@/components/app/work-order-details';
+import { ManagerWorkOrderActions, SubmissionHistory } from '@/components/app/work-order-workflow';
 import { Select } from '@/components/ui/field';
 import { KpiGridSkeleton } from '@/components/app/skeletons';
-import { analyticsApi, maintenanceRequestsApi } from '@/lib/api/services';
-import type { MaintenanceRequest, MaintenanceRequestSummary, MaintenanceStatus } from '@/lib/api/types';
+import { analyticsApi, maintenanceRequestsApi, workOrdersApi } from '@/lib/api/services';
+import type { MaintenanceRequest, MaintenanceRequestSummary, MaintenanceStatus, WorkOrder } from '@/lib/api/types';
 import { categoryLabels, formatDate } from '@/lib/fixtrack/format';
 
 const statuses: MaintenanceStatus[] = ['OPEN', 'IN_PROGRESS', 'ON_HOLD', 'RESOLVED', 'CLOSED'];
@@ -23,6 +26,30 @@ export default function FacilityManagerMaintenanceRequestsPage() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [selectedRequest, setSelectedRequest] = useState<MaintenanceRequest | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [order, setOrder] = useState<WorkOrder | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!orderId) return;
+    let cancelled = false;
+    setOrder(null);
+    setOrderError(null);
+    workOrdersApi.getById(orderId).then((response) => {
+      if (!cancelled) setOrder(response.data);
+    }).catch((apiError) => {
+      if (!cancelled) setOrderError((apiError as { message?: string })?.message ?? 'Could not load work order.');
+    });
+    return () => { cancelled = true; };
+  }, [orderId]);
+
+  function closeWorkOrders() {
+    setSelectedRequest(null);
+    setOrderId(null);
+    setOrder(null);
+    setOrderError(null);
+  }
 
   const load = useCallback(async (page: number, nextStatus: string) => {
     setLoading(true);
@@ -71,7 +98,12 @@ export default function FacilityManagerMaintenanceRequestsPage() {
       key: 'actions',
       header: 'Actions',
       render: (row) =>
-        row.status === 'CLOSED' ? (
+        row.workOrders?.length ? (
+          <ViewMoreButton onClick={() => {
+            setSelectedRequest(row);
+            if (row.workOrders?.length === 1) setOrderId(row.workOrders[0].id);
+          }} />
+        ) : row.status === 'CLOSED' ? (
           <span className="text-[11px] text-muted-foreground">Closed</span>
         ) : (
           <Link
@@ -120,6 +152,41 @@ export default function FacilityManagerMaintenanceRequestsPage() {
         limit={meta.limit}
         onPageChange={(page) => void load(page, status)}
       />
+      <Modal open={Boolean(selectedRequest)} onClose={closeWorkOrders} title={orderId ? 'Work order' : 'Linked work orders'} description={selectedRequest?.title}>
+        {orderId ? (
+          <div className="space-y-5">
+            {(selectedRequest?.workOrders?.length ?? 0) > 1 ? (
+              <button type="button" className="text-xs font-medium text-foreground underline" onClick={() => { setOrderId(null); setOrder(null); }}>
+                Back to work orders
+              </button>
+            ) : null}
+            {orderError ? <p role="alert" className="text-sm text-destructive">{orderError}</p> : !order ? (
+              <p className="text-sm text-muted-foreground">Loading work order…</p>
+            ) : (
+              <>
+                <WorkOrderDetails order={order} />
+                <SubmissionHistory order={order} />
+                <ManagerWorkOrderActions order={order} onChanged={(updated) => {
+                  setOrder(updated);
+                  void load(meta.page, status);
+                }} />
+              </>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {selectedRequest?.workOrders?.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">{item.title}</p>
+                  <WorkOrderStatusBadge status={item.status} />
+                </div>
+                <ViewMoreButton onClick={() => setOrderId(item.id)} />
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -123,25 +123,35 @@ export function AppShell({ children }: { children: ReactNode }) {
   const user = session.user;
   const [buildings, setBuildings] = useState<BuildingOption[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [authorised, setAuthorised] = useState(false);
+  const section = pathname.split('/')[1];
+  const [authorisedSection, setAuthorisedSection] = useState<string | null>(null);
+  const authorised = authorisedSection === section;
 
   // Client-side gate: no session sends the visitor to sign-in, and a signed-in
   // user who opens another role's section goes to their own dashboard. The API
   // still enforces every rule; this only stops the wrong shell from rendering.
   useEffect(() => {
     let cancelled = false;
-    setAuthorised(false);
     fetchCurrentUser().then((user) => {
-      if (!user) return;
+      if (!user) {
+        if (!cancelled) setAuthorisedSection(null);
+        return;
+      }
       setCurrentUser(user);
       setSessionUser(user);
       if (cancelled) return;
-      const section = pathname.split('/')[1];
-      if (roleSegment(user.role) !== section) router.replace(dashboardPath(user.role));
-      else setAuthorised(true);
-    }).catch(() => { if (!cancelled) router.replace('/login'); });
+      if (roleSegment(user.role) !== section) {
+        setAuthorisedSection(null);
+        router.replace(dashboardPath(user.role));
+      } else setAuthorisedSection(section);
+    }).catch(() => {
+      if (!cancelled) {
+        setAuthorisedSection(null);
+        router.replace('/login');
+      }
+    });
     return () => { cancelled = true; };
-  }, [pathname, router, setSessionUser]);
+  }, [pathname, router, section, setSessionUser]);
 
   // The sidebar scope and the unread badge come from the API, never from
   // placeholder data. Both are cheap reads and refresh on navigation.
